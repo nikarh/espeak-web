@@ -1,0 +1,57 @@
+name: CI
+
+# The checks of every pull request and of main: formatting, clippy, that the release binary builds (as Latest builds
+# it), the action pins, and the dependency audit.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: fmt, clippy, build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The nightly of rust-toolchain.toml, with rust-src for -Z build-std.
+      - run: rustup toolchain install
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      - run: mise run lint
+      # The release binary and its SBOM, checked (static, ARM, its list of crates).
+      - run: mise run build
+      - run: scripts/check-actions.sh
+
+  deny:
+    name: dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # cargo-deny reads the manifest, which needs nightly cargo (cargo-features).
+      - run: rustup toolchain install
+      # cargo-deny's release binary, at the version mise.toml pins (the same as `mise run deny`), checksum verified.
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: cargo-deny
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      # Licenses, advisories, banned crates and sources.
+      - run: cargo deny --all-features check

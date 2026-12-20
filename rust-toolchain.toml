@@ -1,0 +1,7 @@
+# Nightly: the release build rebuilds std (-Z build-std) and uses panic = "immediate-abort" (Cargo.toml), both
+# unstable. A dated nightly, so that a build of the same commit uses the same compiler.
+[toolchain]
+channel = "nightly-2026-12-13"
+components = ["rust-src", "rustfmt", "clippy"]
+targets = ["armv7-unknown-linux-musleabihf"]
+profile = "minimal"
